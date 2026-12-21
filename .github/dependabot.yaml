@@ -1,4 +1,22 @@
 version: 2
+# `groups` exist here for one reason: a family whose members must move in
+# lockstep is red as separate PRs no matter which half lands first, so
+# splitting it produces failing PRs rather than reviewable ones. #282
+# consolidated 47 Dependabot PRs by hand for exactly this and recorded the
+# pairs; the config that produced the split never changed, so the same
+# pairs keep arriving split. These groups are that table as configuration.
+#
+# Grouping is not for convenience: add a family only with the evidence for
+# its coupling written next to it, and leave families whose manifests show
+# only wide ranges ungrouped so a failure still names one bump.
+#
+# Each family needs TWO entries, because `applies-to` is a per-group key
+# that defaults to `version-updates`: written once, a group leaves security
+# updates ungrouped. A parallel security group combines members when fixes
+# are available together; it still permits a one-sided bump when only one
+# member has a fix — a group PR only ever carries members that actually
+# have an update available. What grouping removes is the case where both
+# halves are available and would otherwise arrive as two separately-red PRs.
 updates:
   - package-ecosystem: npm
     directory: /
@@ -7,6 +25,83 @@ updates:
     cooldown:
       default-days: 1
     open-pull-requests-limit: 100
+    groups:
+      # `@vitest/coverage-v8@4.1.5` peers on `vitest: 4.1.5` — an exact
+      # pin (pnpm-lock.yaml), as is its optional `@vitest/browser` peer.
+      # A split bump is therefore unsatisfiable by construction: whichever
+      # half lands first leaves the pair mismatched until the other follows.
+      # `@vitest/eslint-plugin` is deliberately NOT here: it peers on
+      # `vitest: "*"` (pnpm-lock.yaml) and versions independently.
+      # Both ship from vitest-dev/vitest at the same version, so the two
+      # halves normally become available together.
+      vitest:
+        patterns:
+          - vitest
+          - "@vitest/coverage-v8"
+      vitest-security:
+        applies-to: security-updates
+        patterns:
+          - vitest
+          - "@vitest/coverage-v8"
+
+      # `@vitejs/plugin-react@4.7.0` peers on
+      # `vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` (pnpm-lock.yaml):
+      # no Vite 8 in the window its current major declares, so a Vite
+      # major bump alone resolves outside the plugin's declared range
+      # (pnpm warns, CI stays green) and the plugin's next major alone
+      # is red against the tree's Vite. The majors have to move together.
+      # Release coordination: NONE — `vite` and `@vitejs/plugin-react`
+      # are separate repositories on unrelated version lines, so this
+      # family can genuinely see a one-sided release; the group removes
+      # the both-available split, not that window.
+      vite:
+        patterns:
+          - vite
+          - "@vitejs/plugin-react"
+      vite-security:
+        applies-to: security-updates
+        patterns:
+          - vite
+          - "@vitejs/plugin-react"
+
+      # The hard coupling is the runtime pair: `react-dom@19.2.5` peers
+      # on `react: ^19.2.5` (pnpm-lock.yaml), a floor that moves with
+      # its own version, so the two cannot separate. The types ride
+      # along: `@types/react-dom@19.2.3` peers on `@types/react: ^19.2.0`
+      # (pnpm-lock.yaml), and Dependabot already pairs each runtime
+      # package with its types — what it splits is the dom/non-dom axis,
+      # which is the axis that aborts the Studio bootstrap with
+      # "Incompatible React versions". The runtime pair ships together
+      # from facebook/react; the types come from DefinitelyTyped on
+      # their own lines, so a types-only bump can still arrive alone.
+      react:
+        patterns:
+          - react
+          - react-dom
+          - "@types/react"
+          - "@types/react-dom"
+      react-security:
+        applies-to: security-updates
+        patterns:
+          - react
+          - react-dom
+          - "@types/react"
+          - "@types/react-dom"
+
+      # `@tailwindcss/vite@4.2.4` declares `tailwindcss: 4.2.4` as a
+      # direct dependency at its own exact version (pnpm-lock.yaml):
+      # bumping the CSS package alone leaves the plugin pulling its own
+      # pinned compiler, so the build silently keeps the old one. Both
+      # ship from tailwindlabs/tailwindcss at the same version.
+      tailwind:
+        patterns:
+          - tailwindcss
+          - "@tailwindcss/vite"
+      tailwind-security:
+        applies-to: security-updates
+        patterns:
+          - tailwindcss
+          - "@tailwindcss/vite"
     ignore:
       - dependency-name: "@types/node"
         update-types:
@@ -19,3 +114,21 @@ updates:
     cooldown:
       default-days: 1
     open-pull-requests-limit: 100
+    groups:
+      # `github/codeql-action/init` and `github/codeql-action/analyze`
+      # are two entry points of ONE action repository, pinned to the
+      # same SHA in `.github/workflows/codeql.yaml` (v4.37.0), and the
+      # runner refuses a mismatched pair: split across PRs, the Analyze
+      # jobs fail with "Loaded a configuration file for version '<new>',
+      # but running version '<old>'". Because they are one repository
+      # at one SHA, both entry points always have an update available
+      # at the same moment — the one family with no one-sided window.
+      # `actions/upload-artifact` + `actions/download-artifact` look
+      # similar but are separate repositories, so they stay ungrouped.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
+      codeql-action-security:
+        applies-to: security-updates
+        patterns:
+          - "github/codeql-action*"
