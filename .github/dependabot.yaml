@@ -14,7 +14,7 @@ version: 2
 # that defaults to `version-updates`: written once, a group leaves security
 # updates ungrouped. A parallel security group combines members when fixes
 # are available together; it still permits a one-sided bump when only one
-# member has a fix — a group PR only ever carries members that actually
+# member has a fix: a group PR only ever carries members that actually
 # have an update available. What grouping removes is the case where both
 # halves are available and would otherwise arrive as two separately-red PRs.
 updates:
@@ -26,7 +26,7 @@ updates:
       default-days: 1
     open-pull-requests-limit: 100
     groups:
-      # `@vitest/coverage-v8@4.1.5` peers on `vitest: 4.1.5` — an exact
+      # `@vitest/coverage-v8@4.1.5` peers on `vitest: 4.1.5`, an exact
       # pin (pnpm-lock.yaml), as is its optional `@vitest/browser` peer.
       # A split bump is therefore unsatisfiable by construction: whichever
       # half lands first leaves the pair mismatched until the other follows.
@@ -50,7 +50,7 @@ updates:
       # major bump alone resolves outside the plugin's declared range
       # (pnpm warns, CI stays green) and the plugin's next major alone
       # is red against the tree's Vite. The majors have to move together.
-      # Release coordination: NONE — `vite` and `@vitejs/plugin-react`
+      # Release coordination: NONE. `vite` and `@vitejs/plugin-react`
       # are separate repositories on unrelated version lines, so this
       # family can genuinely see a one-sided release; the group removes
       # the both-available split, not that window.
@@ -69,7 +69,7 @@ updates:
       # its own version, so the two cannot separate. The types ride
       # along: `@types/react-dom@19.2.3` peers on `@types/react: ^19.2.0`
       # (pnpm-lock.yaml), and Dependabot already pairs each runtime
-      # package with its types — what it splits is the dom/non-dom axis,
+      # package with its types; what it splits is the dom/non-dom axis,
       # which is the axis that aborts the Studio bootstrap with
       # "Incompatible React versions". The runtime pair ships together
       # from facebook/react; the types come from DefinitelyTyped on
@@ -122,7 +122,7 @@ updates:
       # jobs fail with "Loaded a configuration file for version '<new>',
       # but running version '<old>'". Because they are one repository
       # at one SHA, both entry points always have an update available
-      # at the same moment — the one family with no one-sided window.
+      # at the same moment, the one family with no one-sided window.
       # `actions/upload-artifact` + `actions/download-artifact` look
       # similar but are separate repositories, so they stay ungrouped.
       codeql-action:
