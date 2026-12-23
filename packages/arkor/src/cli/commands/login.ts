@@ -11,6 +11,7 @@ import {
 import {
   credentialsPath,
   defaultArkorCloudApiUrl,
+  readCredentials,
   writeCredentials,
   type AnonymousCredentials,
 } from "../../core/credentials";
@@ -47,20 +48,57 @@ export async function runLogin(options: LoginOptions = {}): Promise<void> {
   }
 
   const baseUrl = defaultArkorCloudApiUrl();
-  const cfg = await fetchCliConfig(baseUrl);
-  const oauthAvailable = Boolean(
-    cfg.auth0Domain && cfg.clientId && cfg.audience,
-  );
+  let cfg: Awaited<ReturnType<typeof fetchCliConfig>> | null = null;
+  let cfgError: unknown;
+  try {
+    cfg = await fetchCliConfig(baseUrl);
+  } catch (error) {
+    cfgError = error;
+    // fetchCliConfig failed (network error, 426, etc.). Treat OAuth as
+    // unavailable rather than crashing login with a raw error.
+  }
+  // `cfg !== null` narrows the nullable `cfg` for later OAuth field reads;
+  // `Boolean(...)` alone does not narrow under strict null checks.
+  const oauthAvailable =
+    cfg !== null &&
+    cfg.auth0Domain !== null &&
+    cfg.clientId !== null &&
+    cfg.audience !== null;
 
   if (!oauthAvailable) {
     if (options.oauth) {
+      if (cfgError !== undefined) {
+        const detail =
+          cfgError instanceof Error ? cfgError.message : String(cfgError);
+        const isVersionRejection = /\(\s*426\s*\)/.test(detail);
+        if (isVersionRejection) {
+          throw new Error(
+            "The cloud API requires a newer SDK version for OAuth login. Upgrade `arkor` and try again, or pass --anonymous for an anonymous session.",
+          );
+        }
+        throw new Error(
+          `Could not read OAuth configuration from the cloud API: ${detail}. Run again once connectivity is back, or pass --anonymous to start a fresh session.`,
+        );
+      }
       throw new Error(
-        "OAuth is not configured for this deployment. Re-run without --oauth or pass --anonymous.",
+        "OAuth is not configured for this deployment. Run again without --oauth or pass --anonymous.",
       );
     }
-    ui.log.info(
-      "OAuth is not configured. Continuing with an anonymous session.",
-    );
+    if (cfgError !== undefined && (await readCredentials())) {
+      // Config probe failed but credentials already exist: do not replace an
+      // existing identity with an anonymous one.
+      const detail =
+        cfgError instanceof Error ? cfgError.message : String(cfgError);
+      throw new Error(
+        `Could not read OAuth configuration from the cloud API: ${detail}. Existing credentials are intact; run again once connectivity is back, or pass --anonymous to start fresh.`,
+      );
+    }
+    if (cfgError === undefined && cfg !== null) {
+      // Fetched but explicitly lacks OAuth fields.
+      ui.log.info(
+        "OAuth is not configured. Continuing with an anonymous session.",
+      );
+    }
     await runAnonymousLogin({ oauthAvailable: false });
     return;
   }
