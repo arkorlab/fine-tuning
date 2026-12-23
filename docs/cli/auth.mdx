@@ -56,6 +56,8 @@ bun arkor login
 3. If `--oauth` is passed, it skips straight to the OAuth flow.
 4. If no flag is passed, it shows an interactive picker (`OAuth (browser)` / `Anonymous`) with **Anonymous** preselected. Accepting the default, including in non-interactive contexts where the prompt is non-blocking, runs the anonymous path; choosing OAuth runs the OAuth flow.
 5. The OAuth flow generates a PKCE pair, starts a loopback HTTP server on one of the cloud-api-provided callback ports, opens (or prints) the authorize URL, and waits for the callback. State is verified before exchanging the code for tokens; a mismatch aborts to prevent CSRF. The resulting OAuth tokens are written to `~/.arkor/credentials.json` with `mode: "oauth"`.
+6. If `/v1/auth/cli/config` cannot be read (network error, SDK version rejection, etc.) and `--oauth` was passed, the CLI throws a clear error. For a 426 SDK-version rejection, upgrade `arkor` and try again. For other failures, check connectivity and re-run.
+7. Without `--oauth`, if the config fetch fails and no credentials exist on disk, the CLI falls back to anonymous login. If credentials already exist, the CLI throws an error to protect the existing identity; run again once connectivity is back, or pass `--anonymous` to start fresh.
 
 The loopback server is closed in a `finally` block so it does not stick around if login fails.
 
