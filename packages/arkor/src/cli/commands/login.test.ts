@@ -140,7 +140,46 @@ describe("runLogin", () => {
     }) as typeof fetch;
 
     await expect(runLogin({ oauth: true })).rejects.toThrow(
-      /OAuth is not configured/,
+      /Could not read OAuth configuration/,
+    );
+    expect(await readCredentials()).toBeNull();
+  });
+
+  it("falls back to anon when cli/config fetch fails without --oauth", async () => {
+    // fetchCliConfig throwing (e.g. 426 from a version gate mismatch) must
+    // not crash login; degrade to anonymous instead.
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v1/auth/anonymous")) {
+        return Response.json(
+          {
+            token: "anon-tok",
+            anonymousId: "anon-aid",
+            kind: "cli",
+            personalOrg: { id: "o", slug: "anon-aid", name: "Anon" },
+          },
+          { status: 200 },
+        );
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof fetch;
+
+    await runLogin();
+    expect(await readCredentials()).toMatchObject({
+      mode: "anon",
+      anonymousId: "anon-aid",
+    });
+  });
+
+  it("throws when cli/config fetch fails with --oauth", async () => {
+    // fetchCliConfig throwing must not surface a raw 426 error when the
+    // user passed the explicit --oauth flag; give a clear actionable message instead.
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("fetch failed");
+    }) as typeof fetch;
+
+    await expect(runLogin({ oauth: true })).rejects.toThrow(
+      /Could not read OAuth configuration/,
     );
     expect(await readCredentials()).toBeNull();
   });

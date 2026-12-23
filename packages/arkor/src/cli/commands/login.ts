@@ -47,15 +47,21 @@ export async function runLogin(options: LoginOptions = {}): Promise<void> {
   }
 
   const baseUrl = defaultArkorCloudApiUrl();
-  const cfg = await fetchCliConfig(baseUrl);
+  let cfg: Awaited<ReturnType<typeof fetchCliConfig>> | null = null;
+  try {
+    cfg = await fetchCliConfig(baseUrl);
+  } catch {
+    // fetchCliConfig failed (network error, 426, etc.). Treat OAuth as
+    // unavailable rather than crashing login with a raw error.
+  }
   const oauthAvailable = Boolean(
-    cfg.auth0Domain && cfg.clientId && cfg.audience,
+    cfg?.auth0Domain && cfg.clientId && cfg.audience,
   );
 
   if (!oauthAvailable) {
     if (options.oauth) {
       throw new Error(
-        "OAuth is not configured for this deployment. Re-run without --oauth or pass --anonymous.",
+        "Could not read OAuth configuration from the cloud API. Re-run without --oauth or pass --anonymous.",
       );
     }
     ui.log.info(
