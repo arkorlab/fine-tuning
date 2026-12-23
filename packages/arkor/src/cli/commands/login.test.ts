@@ -16,7 +16,7 @@ vi.mock("open", () => ({
 
 import open from "open";
 
-import { readCredentials } from "../../core/credentials";
+import { readCredentials, writeCredentials } from "../../core/credentials";
 
 import { runLogin } from "./login";
 
@@ -140,7 +140,7 @@ describe("runLogin", () => {
     }) as typeof fetch;
 
     await expect(runLogin({ oauth: true })).rejects.toThrow(
-      /Could not read OAuth configuration/,
+      /OAuth is not configured/,
     );
     expect(await readCredentials()).toBeNull();
   });
@@ -182,6 +182,50 @@ describe("runLogin", () => {
       /Could not read OAuth configuration/,
     );
     expect(await readCredentials()).toBeNull();
+  });
+
+  it("--oauth with a 426 SDK version rejection tells the user to upgrade", async () => {
+    // A genuine SDK version rejection affects both OAuth and anonymous
+    // token acquisition, so direct the user to upgrade rather than into
+    // another failing login path.
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v1/auth/cli/config")) {
+        return new Response(null, { status: 426, statusText: "Upgrade Required" });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof fetch;
+
+    await expect(runLogin({ oauth: true })).rejects.toThrow(
+      /newer SDK version/,
+    );
+    expect(await readCredentials()).toBeNull();
+  });
+
+  it("preserves existing credentials when cli/config fetch fails without --oauth", async () => {
+    // When credentials already exist and the config probe fails, do not
+    // replace the existing identity with an anonymous one.
+    const existingCreds = {
+      mode: "oauth" as const,
+      accessToken: "existing-at",
+      refreshToken: "existing-rt",
+      expiresAt: Date.now() + 86400000,
+      auth0Domain: "tenant.auth0.com",
+      audience: "https://api.arkor.ai",
+      clientId: "client-id",
+      arkorCloudApiUrl: "http://mock-cloud-api",
+    };
+    await writeCredentials(existingCreds);
+
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("fetch failed");
+    }) as typeof fetch;
+
+    await expect(runLogin()).rejects.toThrow(
+      /Existing credentials are intact/,
+    );
+    const creds = await readCredentials();
+    expect(creds).toMatchObject(existingCreds);
   });
 
   it("--anonymous skips the cli/config probe and bootstraps directly", async () => {
